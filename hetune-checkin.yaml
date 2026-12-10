@@ -13,6 +13,7 @@ scriptings:
       name: "河图 · 捕获登录请求"
       match: "^https://hetune\\.top/(?!api/v1/auth/refresh(?:\\?|$))"
       script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      update_interval: 300
       env:
         MODE: "capture-request"
       timeout: 10
@@ -20,6 +21,7 @@ scriptings:
       name: "河图 · 捕获刷新令牌"
       match: "^https://hetune\\.top/api/v1/auth/refresh$"
       script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      update_interval: 300
       env:
         MODE: "capture-refresh-request"
       body_required: true
@@ -29,6 +31,7 @@ scriptings:
       name: "河图 · 保存 Cookie"
       match: "^https://hetune\\.top/(?!api/v1/auth/)"
       script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      update_interval: 300
       env:
         MODE: "capture-response-cookie"
       timeout: 10
@@ -36,6 +39,7 @@ scriptings:
       name: "河图 · 保存登录令牌"
       match: "^https://hetune\\.top/api/v1/auth/"
       script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      update_interval: 300
       env:
         MODE: "capture-auth-response"
       body_required: true
@@ -45,6 +49,14 @@ scriptings:
       name: "河图 · 每日签到"
       cron: "{{{CHECKIN_CRON}}}"
       script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      update_interval: 300
       env:
         MODE: "checkin"
       timeout: 30
+  - generic:
+      name: "河图 · 通知测试"
+      script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      update_interval: 300
+      env:
+        MODE: "notification-test"
+      timeout: 10

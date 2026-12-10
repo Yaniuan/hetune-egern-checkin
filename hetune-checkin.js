@@ -5,6 +5,7 @@ const KEYS = {
   cookies: "hetune.cookies",
   lastResult: "hetune.last_result",
   captureNoticeState: "hetune.capture_notice_state",
+  captureCompleteness: "hetune.capture_completeness",
 };
 
 function getHeader(headers, name) {
@@ -109,10 +110,14 @@ function saveTokens(ctx, data) {
   }
 }
 
-function notifyCaptureState(ctx, allowComplete = false) {
+function notifyCaptureState(ctx, completeOverride) {
   if (!ctx.storage.get(KEYS.accessToken)) return;
-  const complete = Boolean(ctx.storage.get(KEYS.refreshToken));
-  if (complete && !allowComplete) return;
+  const complete =
+    typeof completeOverride === "boolean"
+      ? completeOverride
+      : ctx.storage.get(KEYS.captureCompleteness) === "partial"
+        ? false
+        : Boolean(ctx.storage.get(KEYS.refreshToken));
 
   const state = complete ? "complete" : "partial";
   if (ctx.storage.get(KEYS.captureNoticeState) === state) return;
@@ -137,10 +142,15 @@ async function captureRequest(ctx) {
   if (!request || !isHetuneURL(request.url)) return;
 
   const accessToken = parseAccessToken(firstHeader(request.headers, "authorization"));
-  if (accessToken) ctx.storage.set(KEYS.accessToken, accessToken);
+  if (accessToken) {
+    ctx.storage.set(KEYS.accessToken, accessToken);
+    if (!ctx.storage.get(KEYS.refreshToken)) {
+      ctx.storage.set(KEYS.captureCompleteness, "partial");
+    }
+  }
 
   mergeCookieHeader(ctx, firstHeader(request.headers, "cookie"));
-  notifyCaptureState(ctx, true);
+  notifyCaptureState(ctx);
 }
 
 async function captureRefreshRequest(ctx) {
@@ -167,17 +177,37 @@ async function captureAuthResponse(ctx) {
     const payload = tokenPayload(body);
     const requestURL = String(ctx.request?.url || "");
     const isRefresh = /\/api\/v1\/auth\/refresh(?:[?#]|$)/i.test(requestURL);
-    if (
-      !isRefresh &&
-      typeof payload?.access_token === "string" &&
-      payload.access_token.trim() &&
-      typeof payload?.refresh_token === "string" &&
-      payload.refresh_token.trim()
-    ) {
-      ctx.storage.set(KEYS.captureNoticeState, "");
+    const status = Number(response.status);
+    const succeeded = status >= 200 && status < 300;
+    if (!succeeded) {
+      mergeSetCookies(ctx, getHeader(response.headers, "set-cookie"));
+      return { body };
     }
+
+    const accessToken =
+      typeof payload?.access_token === "string" ? payload.access_token.trim() : "";
+    const refreshToken =
+      typeof payload?.refresh_token === "string" ? payload.refresh_token.trim() : "";
+
     saveTokens(ctx, body);
-    notifyCaptureState(ctx, true);
+    if (!isRefresh && accessToken) {
+      if (refreshToken) {
+        ctx.storage.set(KEYS.captureCompleteness, "complete");
+        ctx.storage.set(KEYS.captureNoticeState, "");
+        notifyCaptureState(ctx, true);
+      } else {
+        ctx.storage.set(KEYS.captureCompleteness, "partial");
+        notifyCaptureState(ctx, false);
+      }
+    } else if (
+      isRefresh &&
+      ctx.storage.get(KEYS.accessToken) &&
+      ctx.storage.get(KEYS.refreshToken)
+    ) {
+      ctx.storage.set(KEYS.captureCompleteness, "complete");
+      notifyCaptureState(ctx, true);
+    }
+
     mergeSetCookies(ctx, getHeader(response.headers, "set-cookie"));
     return { body };
   } catch {
@@ -265,6 +295,28 @@ async function checkin(ctx) {
 }
 
 export default async function (ctx) {
+  if (ctx.env?.MODE === "notification-test") {
+    ctx.notify({
+      title: "河图通知测试",
+      body: "Egern 通知脚本已成功运行。",
+      sound: false,
+      duration: 8,
+    });
+    return {
+      type: "widget",
+      children: [
+        {
+          type: "text",
+          text: "通知测试已发送",
+          font: { size: "body", weight: "semibold" },
+          textColor: "#24352A",
+        },
+      ],
+      backgroundColor: "#E8F3EC",
+      padding: 16,
+    };
+  }
+
   try {
     switch (ctx.env?.MODE) {
       case "capture-request":
