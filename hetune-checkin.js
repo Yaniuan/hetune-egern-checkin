@@ -4,6 +4,7 @@ const KEYS = {
   refreshToken: "hetune.refresh_token",
   cookies: "hetune.cookies",
   lastResult: "hetune.last_result",
+  captureNotified: "hetune.capture_notified",
 };
 
 function getHeader(headers, name) {
@@ -93,8 +94,12 @@ function cookieHeader(ctx) {
     .join("; ");
 }
 
+function tokenPayload(data) {
+  return data && data.data && typeof data.data === "object" ? data.data : data;
+}
+
 function saveTokens(ctx, data) {
-  const payload = data && data.data && typeof data.data === "object" ? data.data : data;
+  const payload = tokenPayload(data);
   if (!payload || typeof payload !== "object") return;
   if (typeof payload.access_token === "string" && payload.access_token.trim()) {
     ctx.storage.set(KEYS.accessToken, payload.access_token.trim());
@@ -102,6 +107,19 @@ function saveTokens(ctx, data) {
   if (typeof payload.refresh_token === "string" && payload.refresh_token.trim()) {
     ctx.storage.set(KEYS.refreshToken, payload.refresh_token.trim());
   }
+}
+
+function notifyCaptureComplete(ctx) {
+  if (!ctx.storage.get(KEYS.accessToken) || !ctx.storage.get(KEYS.refreshToken)) return;
+  if (ctx.storage.get(KEYS.captureNotified)) return;
+
+  ctx.storage.set(KEYS.captureNotified, "1");
+  ctx.notify({
+    title: "河图登录态抓取完成",
+    body: "访问令牌和刷新令牌已成功捕获并保存。",
+    sound: false,
+    duration: 8,
+  });
 }
 
 function parseAccessToken(value) {
@@ -140,7 +158,20 @@ async function captureAuthResponse(ctx) {
   if (!response) return;
   try {
     const body = await response.json();
+    const payload = tokenPayload(body);
+    const requestURL = String(ctx.request?.url || "");
+    const isRefresh = /\/api\/v1\/auth\/refresh(?:[?#]|$)/i.test(requestURL);
+    if (
+      !isRefresh &&
+      typeof payload?.access_token === "string" &&
+      payload.access_token.trim() &&
+      typeof payload?.refresh_token === "string" &&
+      payload.refresh_token.trim()
+    ) {
+      ctx.storage.delete(KEYS.captureNotified);
+    }
     saveTokens(ctx, body);
+    notifyCaptureComplete(ctx);
     mergeSetCookies(ctx, getHeader(response.headers, "set-cookie"));
     return { body };
   } catch {
