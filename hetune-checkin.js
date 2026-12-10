@@ -4,7 +4,7 @@ const KEYS = {
   refreshToken: "hetune.refresh_token",
   cookies: "hetune.cookies",
   lastResult: "hetune.last_result",
-  captureNotified: "hetune.capture_notified",
+  captureNoticeState: "hetune.capture_notice_state",
 };
 
 function getHeader(headers, name) {
@@ -109,16 +109,21 @@ function saveTokens(ctx, data) {
   }
 }
 
-function notifyCaptureComplete(ctx) {
-  if (!ctx.storage.get(KEYS.accessToken) || !ctx.storage.get(KEYS.refreshToken)) return;
-  if (ctx.storage.get(KEYS.captureNotified)) return;
+function notifyCaptureState(ctx, allowComplete = false) {
+  if (!ctx.storage.get(KEYS.accessToken)) return;
+  const complete = Boolean(ctx.storage.get(KEYS.refreshToken));
+  if (complete && !allowComplete) return;
 
-  ctx.storage.set(KEYS.captureNotified, "1");
+  const state = complete ? "complete" : "partial";
+  if (ctx.storage.get(KEYS.captureNoticeState) === state) return;
+  ctx.storage.set(KEYS.captureNoticeState, state);
   ctx.notify({
-    title: "河图登录态抓取完成",
-    body: "访问令牌和刷新令牌已成功捕获并保存。",
+    title: complete ? "河图登录态抓取完成" : "河图登录态抓取进行中",
+    body: complete
+      ? "访问令牌和刷新令牌已成功捕获并保存。"
+      : "已捕获访问令牌；刷新令牌尚未捕获。请等待网站刷新登录态，或在 Egern MITM 生效时重新登录。",
     sound: false,
-    duration: 8,
+    duration: complete ? 8 : 10,
   });
 }
 
@@ -135,6 +140,7 @@ async function captureRequest(ctx) {
   if (accessToken) ctx.storage.set(KEYS.accessToken, accessToken);
 
   mergeCookieHeader(ctx, firstHeader(request.headers, "cookie"));
+  notifyCaptureState(ctx, true);
 }
 
 async function captureRefreshRequest(ctx) {
@@ -168,10 +174,10 @@ async function captureAuthResponse(ctx) {
       typeof payload?.refresh_token === "string" &&
       payload.refresh_token.trim()
     ) {
-      ctx.storage.delete(KEYS.captureNotified);
+      ctx.storage.set(KEYS.captureNoticeState, "");
     }
     saveTokens(ctx, body);
-    notifyCaptureComplete(ctx);
+    notifyCaptureState(ctx, true);
     mergeSetCookies(ctx, getHeader(response.headers, "set-cookie"));
     return { body };
   } catch {
