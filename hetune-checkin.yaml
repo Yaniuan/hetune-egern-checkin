@@ -5,6 +5,27 @@ icon: "checkmark.seal"
 compat_arguments:
   CHECKIN_CRON: "0 8 * * *"
 compat_arguments_desc: "标准 5 字段 Cron，默认每天 08:00 执行，按设备时区运行。"
+env_schema:
+  HETUNE_CAPTURE:
+    name: "自动抓取登录信息"
+    description: "访问河图时捕获 Cookie 和登录令牌。关闭后保留已保存凭据，但不再更新。"
+    default_value: "true"
+    options: ["true", "false"]
+  HETUNE_CAPTURE_NOTIFY:
+    name: "抓取状态通知"
+    description: "提示登录态抓取进行中或已完成；关闭后仍会抓取，只是不弹出提示。"
+    default_value: "true"
+    options: ["true", "false"]
+  HETUNE_CHECKIN_ENABLED:
+    name: "每日自动签到"
+    description: "控制每日计划任务。关闭后不会执行签到请求。"
+    default_value: "true"
+    options: ["true", "false"]
+  HETUNE_CHECKIN_NOTIFY:
+    name: "签到结果通知"
+    description: "控制每日签到成功或失败时的提示，不影响签到请求本身。"
+    default_value: "true"
+    options: ["true", "false"]
 mitm:
   hostnames:
     - "hetune.top"

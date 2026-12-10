@@ -1,4 +1,10 @@
 const API_BASE = "https://hetune.top/api/v1";
+const SETTINGS = {
+  captureEnabled: "HETUNE_CAPTURE",
+  captureNotify: "HETUNE_CAPTURE_NOTIFY",
+  checkinEnabled: "HETUNE_CHECKIN_ENABLED",
+  checkinNotify: "HETUNE_CHECKIN_NOTIFY",
+};
 const KEYS = {
   accessToken: "hetune.access_token",
   refreshToken: "hetune.refresh_token",
@@ -7,6 +13,12 @@ const KEYS = {
   captureNoticeState: "hetune.capture_notice_state",
   captureCompleteness: "hetune.capture_completeness",
 };
+
+function settingEnabled(ctx, name, fallback = true) {
+  const value = ctx.env?.[name];
+  if (value == null || String(value).trim() === "") return fallback;
+  return !["false", "0", "no", "off"].includes(String(value).trim().toLowerCase());
+}
 
 function getHeader(headers, name) {
   if (!headers) return null;
@@ -111,6 +123,7 @@ function saveTokens(ctx, data) {
 }
 
 function notifyCaptureState(ctx, completeOverride) {
+  if (!settingEnabled(ctx, SETTINGS.captureNotify)) return;
   if (!ctx.storage.get(KEYS.accessToken)) return;
   const complete =
     typeof completeOverride === "boolean"
@@ -138,6 +151,7 @@ function parseAccessToken(value) {
 }
 
 async function captureRequest(ctx) {
+  if (!settingEnabled(ctx, SETTINGS.captureEnabled)) return;
   const request = ctx.request;
   if (!request || !isHetuneURL(request.url)) return;
 
@@ -154,6 +168,7 @@ async function captureRequest(ctx) {
 }
 
 async function captureRefreshRequest(ctx) {
+  if (!settingEnabled(ctx, SETTINGS.captureEnabled)) return;
   const request = ctx.request;
   if (!request || !isHetuneURL(request.url)) return;
   const body = await request.json();
@@ -164,12 +179,14 @@ async function captureRefreshRequest(ctx) {
 }
 
 async function captureResponseCookie(ctx) {
+  if (!settingEnabled(ctx, SETTINGS.captureEnabled)) return;
   const response = ctx.response;
   if (!response) return;
   mergeSetCookies(ctx, getHeader(response.headers, "set-cookie"));
 }
 
 async function captureAuthResponse(ctx) {
+  if (!settingEnabled(ctx, SETTINGS.captureEnabled)) return;
   const response = ctx.response;
   if (!response) return;
   try {
@@ -257,6 +274,8 @@ async function refreshAccessToken(ctx) {
 }
 
 async function checkin(ctx) {
+  if (!settingEnabled(ctx, SETTINGS.checkinEnabled)) return;
+
   let accessToken = ctx.storage.get(KEYS.accessToken) || "";
   let response = await ctx.http.post(`${API_BASE}/hetu/member/checkin`, {
     headers: requestHeaders(ctx, accessToken),
@@ -286,12 +305,14 @@ async function checkin(ctx) {
     status: response.status,
     message,
   });
-  ctx.notify({
-    title: "河图每日签到",
-    body: message,
-    sound: false,
-    duration: 5,
-  });
+  if (settingEnabled(ctx, SETTINGS.checkinNotify)) {
+    ctx.notify({
+      title: "河图每日签到",
+      body: message,
+      sound: false,
+      duration: 5,
+    });
+  }
 }
 
 export default async function (ctx) {
@@ -335,17 +356,22 @@ export default async function (ctx) {
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    writeJSON(ctx, KEYS.lastResult, {
-      at: new Date().toISOString(),
-      status: "error",
-      message,
-    });
-    ctx.notify({
-      title: "河图每日签到失败",
-      body: message,
-      sound: true,
-      duration: 8,
-    });
+    const isCheckin = !ctx.env?.MODE || ctx.env.MODE === "checkin";
+    if (isCheckin) {
+      writeJSON(ctx, KEYS.lastResult, {
+        at: new Date().toISOString(),
+        status: "error",
+        message,
+      });
+      if (settingEnabled(ctx, SETTINGS.checkinNotify)) {
+        ctx.notify({
+          title: "河图每日签到失败",
+          body: message,
+          sound: true,
+          duration: 8,
+        });
+      }
+    }
     throw error;
   }
 }
