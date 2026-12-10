@@ -1,0 +1,50 @@
+name: "河图每日签到"
+description: "捕获河图登录态并按计划自动领取每日签到奖励"
+author: "Codex"
+icon: "checkmark.seal"
+compat_arguments:
+  CHECKIN_CRON: "0 8 * * *"
+compat_arguments_desc: "标准 5 字段 Cron，默认每天 08:00 执行，按设备时区运行。"
+mitm:
+  hostnames:
+    - "hetune.top"
+scriptings:
+  - http_request:
+      name: "河图 · 捕获登录请求"
+      match: "^https://hetune\\.top/(?!api/v1/auth/refresh(?:\\?|$))"
+      script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      env:
+        MODE: "capture-request"
+      timeout: 10
+  - http_request:
+      name: "河图 · 捕获刷新令牌"
+      match: "^https://hetune\\.top/api/v1/auth/refresh$"
+      script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      env:
+        MODE: "capture-refresh-request"
+      body_required: true
+      max_size: 65536
+      timeout: 10
+  - http_response:
+      name: "河图 · 保存 Cookie"
+      match: "^https://hetune\\.top/(?!api/v1/auth/)"
+      script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      env:
+        MODE: "capture-response-cookie"
+      timeout: 10
+  - http_response:
+      name: "河图 · 保存登录令牌"
+      match: "^https://hetune\\.top/api/v1/auth/"
+      script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      env:
+        MODE: "capture-auth-response"
+      body_required: true
+      max_size: 65536
+      timeout: 10
+  - schedule:
+      name: "河图 · 每日签到"
+      cron: "{{{CHECKIN_CRON}}}"
+      script_url: "https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-checkin.js"
+      env:
+        MODE: "checkin"
+      timeout: 30
