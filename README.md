@@ -27,7 +27,7 @@ https://raw.githubusercontent.com/Yaniuan/hetune-egern-checkin/main/hetune-check
 
 1. 确认 Egern 已配置并信任 MITM 证书。模块会声明 `hetune.top` 的 MITM 主机名。
 2. 在 Egern 中启用模块。
-3. 打开并刷新一次 `https://hetune.top/member`，让模块捕获当前登录态。
+3. 在 Egern MITM 生效时登录一次河图，模块会从登录响应和后续请求捕获访问令牌、刷新令牌及 Cookie。若不想退出当前登录，也可以打开会员页；访问令牌会被捕获，但刷新令牌需等到网站下一次自动刷新时才能捕获。
 4. 默认每天 08:00 按设备本地时间签到。需要修改时间时，在模块参数中把 `CHECKIN_CRON` 改为标准五字段 Cron，例如 `30 9 * * *`。
 
 模块通过 GitHub Raw 加载脚本，因此需要保持仓库公开，或自行改成本地脚本路径。
